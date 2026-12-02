@@ -13,6 +13,10 @@ const ERR = {
   missing_encryption_key: 'เซิร์ฟเวอร์ยังไม่ได้ตั้ง CHANNEL_ENC_KEY',
   nothing_to_save: 'ไม่มีอะไรเปลี่ยน',
   failed: 'บันทึกไม่สำเร็จ ลองใหม่',
+  wrong_current: 'รหัสผ่านปัจจุบันไม่ถูกต้อง',
+  username_invalid: 'ชื่อผู้ใช้ต้องยาว 3–32 ตัว และห้ามมีช่องว่าง',
+  password_invalid: 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว',
+  mismatch: 'รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน',
 };
 
 function suggestToken() {
@@ -29,12 +33,45 @@ export default function AdminSettings() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // { ok, text }
   const [copied, setCopied] = useState('');
+  // Back-office login (username + password)
+  const [cred, setCred] = useState(null); // { username, usingBootstrap }
+  const [curPw, setCurPw] = useState('');
+  const [newUser, setNewUser] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [newPw2, setNewPw2] = useState('');
+  const [credBusy, setCredBusy] = useState(false);
+  const [credMsg, setCredMsg] = useState(null); // { ok, text }
 
   const load = () => fetch('/api/admin/chat-setup').then(r => r.json()).then(d => {
     setSetup(d);
     setBaseUrl(d.public_base_url || '');
   }).catch(() => {});
-  useEffect(() => { load(); }, []);
+  const loadCred = () => fetch('/api/admin/credentials').then(r => r.json()).then(d => {
+    setCred(d);
+    if (d.username) setNewUser(d.username);
+  }).catch(() => {});
+  useEffect(() => { load(); loadCred(); }, []);
+
+  async function saveCred() {
+    setCredMsg(null);
+    if (newPw !== newPw2) { setCredMsg({ ok: false, text: ERR.mismatch }); return; }
+    setCredBusy(true);
+    try {
+      const res = await fetch('/api/admin/credentials', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password: curPw, username: newUser.trim(), new_password: newPw }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { setCredMsg({ ok: false, text: ERR[d.error] || ERR.failed }); return; }
+      setCredMsg({ ok: true, text: 'เปลี่ยนเรียบร้อย ครั้งต่อไปเข้าด้วยยูสเซอร์และรหัสใหม่' });
+      setCurPw(''); setNewPw(''); setNewPw2('');
+      loadCred();
+    } catch {
+      setCredMsg({ ok: false, text: ERR.failed });
+    } finally {
+      setCredBusy(false);
+    }
+  }
 
   async function save() {
     setBusy(true);
@@ -134,6 +171,44 @@ export default function AdminSettings() {
             <p className="text-gray-500 mb-1">Subscription Fields (ติ๊กให้ครบ)</p>
             <code className="block bg-gray-100 rounded px-3 py-2 break-all">messages, messaging_postbacks, message_deliveries, message_reads, message_echoes</code>
           </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl p-5 mt-6">
+        <h2 className="font-bold mb-1">🔑 ยูสเซอร์และรหัสผ่านเข้าหลังบ้าน</h2>
+        <p className="text-gray-500 text-sm mb-4">
+          {cred?.usingBootstrap
+            ? 'ตอนนี้ยังใช้รหัสจากเซิร์ฟเวอร์ (env) ตั้งยูสเซอร์และรหัสใหม่ได้ที่นี่ หลังตั้งแล้วจะใช้ค่าที่ตั้งนี้แทน'
+            : <>ยูสเซอร์ปัจจุบัน: <b className="text-gray-800">{cred?.username || '—'}</b></>}
+        </p>
+        <div className="space-y-3 max-w-md">
+          <div>
+            <label className="block text-sm font-semibold mb-1">รหัสผ่านปัจจุบัน (เพื่อยืนยัน)</label>
+            <input type="password" value={curPw} onChange={e => setCurPw(e.target.value)} autoComplete="current-password"
+              className="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold mb-1">ยูสเซอร์ใหม่</label>
+            <input type="text" value={newUser} onChange={e => setNewUser(e.target.value)} autoComplete="off" placeholder="เช่น ppadmin"
+              className="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-semibold mb-1">รหัสผ่านใหม่</label>
+              <input type="password" value={newPw} onChange={e => setNewPw(e.target.value)} autoComplete="new-password" placeholder="อย่างน้อย 8 ตัว"
+                className="w-full border rounded-lg px-3 py-2" />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold mb-1">ยืนยันรหัสผ่านใหม่</label>
+              <input type="password" value={newPw2} onChange={e => setNewPw2(e.target.value)} autoComplete="new-password"
+                className="w-full border rounded-lg px-3 py-2" />
+            </div>
+          </div>
+          {credMsg && <p className={`text-sm font-semibold ${credMsg.ok ? 'text-green-600' : 'text-red-600'}`}>{credMsg.text}</p>}
+          <button onClick={saveCred} disabled={credBusy || !curPw || !newUser.trim() || !newPw}
+            className="px-5 py-2.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-40">
+            {credBusy ? 'กำลังเปลี่ยน…' : 'เปลี่ยนยูสเซอร์และรหัสผ่าน'}
+          </button>
         </div>
       </div>
     </div>
