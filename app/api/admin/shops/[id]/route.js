@@ -16,15 +16,18 @@ export async function GET(request, { params }) {
   const shop = await shopOr404(params.id);
   if (!shop) return NextResponse.json({ error: 'not_found' }, { status: 404 });
 
-  const [rows, effective, channels, audit, stats] = await Promise.all([
+  const [rows, effective, channels, apps, audit, stats] = await Promise.all([
     query('SELECT feature_key, enabled, expires_at, note, updated_at FROM shop_features WHERE shop_id = ?', [shop.id]),
     getShopFeatures(shop.id),
     query(
-      `SELECT ch.id, ch.platform, ch.external_id, ch.account_id, ch.name, ch.label, ch.status, ch.last_error, ch.created_at,
+      `SELECT ch.id, ch.platform, ch.external_id, ch.account_id, ch.name, ch.label, ch.status, ch.last_error, ch.created_at, ch.meta_app_id,
+         ma.name AS meta_app_name,
          (SELECT COUNT(*) FROM chat_conversations c WHERE c.channel_id = ch.id) AS conversations,
          (SELECT MAX(m.created_at) FROM chat_messages m WHERE m.channel_id = ch.id AND m.direction = 'in') AS last_inbound
-       FROM chat_channels ch WHERE ch.shop_id = ? ORDER BY ch.platform`, [shop.id]
+       FROM chat_channels ch LEFT JOIN meta_apps ma ON ma.id = ch.meta_app_id
+       WHERE ch.shop_id = ? ORDER BY ch.platform`, [shop.id]
     ),
+    query('SELECT id, name FROM meta_apps ORDER BY id'),
     query('SELECT action, detail, ip, created_at FROM admin_audit_log WHERE shop_id = ? ORDER BY id DESC LIMIT 30', [shop.id]),
     queryOne(
       `SELECT (SELECT COUNT(*) FROM products WHERE shop_id = ? AND deleted_at IS NULL) AS products,
@@ -52,7 +55,7 @@ export async function GET(request, { params }) {
     key: f.key, name: f.name, core: !!f.core, default: !!f.default,
     saved: saved[f.key] || null, active: !!effective[f.key],
   }));
-  return NextResponse.json({ shop, features, channels, audit, stats });
+  return NextResponse.json({ shop, features, channels, metaApps: apps, audit, stats });
 }
 
 // Turn one feature on or off (optionally until a date).

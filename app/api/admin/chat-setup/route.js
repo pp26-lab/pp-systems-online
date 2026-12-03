@@ -3,6 +3,7 @@ import { verifyAdminSession } from '../../../../lib/admin-auth';
 import { hasEncryptionKey } from '../../../../lib/secret-box';
 import { waGateway, gatewayConfigured } from '../../../../lib/chat/waweb';
 import { configStatus } from '../../../../lib/platform-config';
+import { allAppSecrets, allVerifyTokens } from '../../../../lib/chat/meta-apps';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,12 +22,16 @@ export async function GET(request) {
   if (gateway === 'down') {
     try { await waGateway.health(); gateway = 'up'; } catch { /* stays down */ }
   }
+  // Ready when ANY web app (or the old single config / env) supplies a secret and a token.
+  // allAppSecrets/allVerifyTokens already fold in the legacy config and the server env.
+  const [secrets, tokens] = await Promise.all([allAppSecrets(), allVerifyTokens()]);
+
   return NextResponse.json({
     webhook_url: `${origin}/api/channels/meta/webhook`,
     public_base_url: cfg.public_base_url,
-    // true when present (saved in the back office or set in the server env).
-    app_secret: cfg.app_secret !== 'missing',
-    verify_token: cfg.verify_token !== 'missing',
+    // true when at least one web app (or the old single config / server env) has it.
+    app_secret: secrets.length > 0,
+    verify_token: tokens.length > 0,
     app_secret_source: cfg.app_secret,   // 'saved' | 'env' | 'missing'
     verify_token_source: cfg.verify_token,
     encryption_key: hasEncryptionKey(),

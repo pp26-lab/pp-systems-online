@@ -42,6 +42,7 @@ export async function POST(request, { params }) {
   }
 
   const label = String(b.label || '').trim().slice(0, 100);
+  const metaAppId = b.meta_app_id ? parseInt(b.meta_app_id) || null : null;
   const token = String(b.token || '').trim();
   if (!token || token.length > 1000) return NextResponse.json({ error: 'token_required' }, { status: 400 });
 
@@ -88,11 +89,11 @@ export async function POST(request, { params }) {
 
   if (existing) {
     // Keep a name we already know when Meta doesn't give one this time; keep the label unless a new one is typed.
-    await query("UPDATE chat_channels SET token_enc = ?, account_id = ?, name = IF(? = '', name, ?), label = IF(? = '', label, ?), status = 'active', last_error = NULL WHERE id = ?",
-      [seal(token), accountId, name || '', name || '', label, label, existing.id]);
+    await query("UPDATE chat_channels SET token_enc = ?, account_id = ?, name = IF(? = '', name, ?), label = IF(? = '', label, ?), meta_app_id = COALESCE(?, meta_app_id), status = 'active', last_error = NULL WHERE id = ?",
+      [seal(token), accountId, name || '', name || '', label, label, metaAppId, existing.id]);
   } else {
-    await query('INSERT INTO chat_channels (shop_id, platform, external_id, account_id, name, label, token_enc) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [shop.id, b.platform, externalId, accountId, name || '', label, seal(token)]);
+    await query('INSERT INTO chat_channels (shop_id, platform, external_id, account_id, name, label, meta_app_id, token_enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [shop.id, b.platform, externalId, accountId, name || '', label, metaAppId, seal(token)]);
   }
   await adminAudit(request, existing ? 'channel.token_updated' : 'channel.connected', shop.id, { platform: b.platform, external_id: externalId, name });
   return NextResponse.json({ success: true, name: label || name, external_id: externalId });

@@ -149,7 +149,7 @@ export default function AdminShopDetail() {
   }
 
   if (!data) return <p className="text-slate-500">กำลังโหลด…</p>;
-  const { shop, features, channels, audit, stats } = data;
+  const { shop, features, channels, audit, stats, metaApps = [] } = data;
   const setupOk = setup && setup.app_secret && setup.verify_token && setup.encryption_key;
 
   return (
@@ -263,6 +263,16 @@ export default function AdminShopDetail() {
                 <span className="block mt-1 text-xs text-slate-500">ดูได้ที่หน้าต่าง Edit Page Subscriptions (ใต้ชื่อเพจ) หรือ Facebook เพจ → เกี่ยวกับ ใส่แล้วไม่ต้องใช้สิทธิ์ pages_read_engagement</span>
               </label>
             )}
+            {connect.platform === 'messenger' && metaApps.length > 0 && (
+              <label className="block text-sm">เว็บแอพ Facebook ที่เพจนี้ใช้
+                <select value={connect.meta_app_id || ''} onChange={e => setConnect({ ...connect, meta_app_id: e.target.value })}
+                  className="mt-1 w-full border border-slate-300 rounded-md px-3 py-2">
+                  <option value="">— เลือกเว็บแอพ —</option>
+                  {metaApps.map(a => <option key={a.id} value={a.id}>{a.name || `แอป #${a.id}`}</option>)}
+                </select>
+                <span className="block mt-1 text-xs text-slate-500">เพจต้องถูกตั้ง Webhook ไว้ในเว็บแอพนี้ จัดการเว็บแอพได้ที่หน้า “ตั้งค่า”</span>
+              </label>
+            )}
             <label className="block text-sm">{connect.platform === 'messenger' ? 'Page access token (แบบไม่หมดอายุ)' : 'System user access token'}
               <input type="password" autoComplete="off" value={connect.token} onChange={e => setConnect({ ...connect, token: e.target.value })}
                 className="mt-1 w-full border border-slate-300 rounded-md px-3 py-2 font-mono" />
@@ -285,6 +295,7 @@ export default function AdminShopDetail() {
                   {ch.label && ch.name && ch.label !== ch.name ? `${ch.name}, ` : ''}ID {ch.external_id}, {ch.conversations} แชท
                   {ch.last_inbound ? `, ข้อความล่าสุด ${new Date(ch.last_inbound).toLocaleString()}` : ', ยังไม่มีข้อความเข้า'}
                 </p>
+                {ch.platform === 'messenger' && <p className="text-xs text-slate-500">เว็บแอพ: {ch.meta_app_name || 'ยังไม่ได้เลือก'}</p>}
                 {ch.last_error && <p className="text-xs text-red-600">{ERR[ch.last_error] || ch.last_error}</p>}
               </div>
               {(() => { const s = channelState(ch); return (
@@ -294,7 +305,7 @@ export default function AdminShopDetail() {
                 <button onClick={() => setScan(ch.id)} className="text-sm text-[#1C3260] font-semibold">{channelState(ch).needsScan ? 'สแกนใหม่' : 'ดูสถานะ'}</button>
               ) : (
                 <button onClick={() => setConnect(ch.platform === 'messenger'
-                  ? { platform: 'messenger', token: '', external_id: ch.external_id, label: ch.label }
+                  ? { platform: 'messenger', token: '', external_id: ch.external_id, label: ch.label, meta_app_id: ch.meta_app_id || '' }
                   : { platform: 'whatsapp', token: '', external_id: ch.external_id, account_id: ch.account_id, label: ch.label })}
                   className="text-sm text-[#1C3260] font-semibold">เปลี่ยน token</button>
               )}
